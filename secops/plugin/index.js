@@ -97,7 +97,7 @@ const BOTONES = {
   blocks: [{
     type: "buttons",
     buttons: [
-      { label: "✅ Aprobar y cerrar el 21", action: { type: "command", command: "/aprobar" }, style: "success" },
+      { label: "✅ Aprobar", action: { type: "command", command: "/aprobar" }, style: "success" },
       { label: "❌ Cancelar", action: { type: "command", command: "/cancelar" }, style: "danger" },
     ],
   }],
@@ -111,7 +111,7 @@ async function auditar(ctx) {
   let analisis = await analizar(salida);
   // 1) El LLM detecta: lee su veredicto estructurado y lo quita del texto mostrado
   const veredicto = (analisis.match(/VULNERABLE:\s*(\d{1,5}|NINGUNO)/i) || [])[1] || "NINGUNO";
-  analisis = analisis.replace(/^.*VULNERABLE:.*$/gim, "").trim();
+  analisis = analisis.replace(/VULNERABLE:\s*(\d{1,5}|NINGUNO)\.?/gi, "").trim() || "(el modelo solo devolvió su veredicto, abajo)";
   // 2) Verificación contra datos reales (anti-alucinación)
   const reales = new Set((salida.match(/^(\d+)\/tcp\s+open/gm) || []).map((l) => l.split("/")[0]));
   const citados = [...analisis.matchAll(/(?:puerto\s+|\b)(\d{2,5})(?:\/(?:tcp|udp)|\b)/gi)].map((m) => m[1]);
@@ -164,12 +164,37 @@ const AYUDA =
   "También puedes escribir normal: \"escanea la red\", \"muéstrame el firewall\", \"revisa los accesos\".\n" +
   "Lectura = automática · Cambios en el firewall = solo con tu /aprobar.";
 
+async function aprobar() {
+  if (!pending || Date.now() - pending.createdAt > TTL_MS) {
+    pending = null;
+    return { text: "No hay ninguna acción pendiente de aprobación. Ejecuta /audit_network primero." };
+  }
+  const port = pending.port;
+  pending = null;
+  const res = await sh("ufw_block_port.sh", [String(port)]);
+  await bitacora("aprobada", { puerto: port, resultado: res.includes("DENY") ? "aplicada" : "revisar" });
+  return { text: `✅ Aprobado. Regla aplicada para el puerto ${port}:\n\n${res.slice(-1500)}` };
+}
+
+async function cancelar() {
+  const had = !!pending;
+  if (had) await bitacora("cancelada", { puerto: pending.port });
+  pending = null;
+  return { text: had ? "❎ Acción cancelada. No se modificó el firewall." : "No había acciones pendientes." };
+}
+
 function register(api) {
   api.on(
     "before_agent_reply",
     async (event, ctx) => {
       const texto = (event.cleanedBody || "").trim();
-      if (!texto || texto.startsWith("/")) return; // los comandos siguen su camino normal
+      if (!texto) return;
+      console.log("[secops] mensaje recibido por el hook:", texto.slice(0, 60));
+      // Botones de Telegram: pueden llegar como texto "/aprobar" o "callback_data: /aprobar"
+      const boton = texto.replace(/^callback_data:\s*/i, "").trim().toLowerCase();
+      if (/^\/?aprobar(@\w+)?$/.test(boton)) return { handled: true, reply: await aprobar() };
+      if (/^\/?cancelar(@\w+)?$/.test(boton)) return { handled: true, reply: await cancelar() };
+      if (texto.startsWith("/")) return; // los demás comandos siguen su camino normal
       const clave = (ctx && (ctx.senderId || ctx.sessionKey)) || "default";
       const t = texto.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
       // Intenciones de solo lectura → se ejecuta la herramienta directamente (autónomo según TOOLS.md)
@@ -206,29 +231,14 @@ function register(api) {
     name: "aprobar",
     description: "Aprueba y aplica la regla UFW propuesta por la auditoría",
     requireAuth: true,
-    handler: async () => {
-      if (!pending || Date.now() - pending.createdAt > TTL_MS) {
-        pending = null;
-        return { text: "No hay ninguna acción pendiente de aprobación. Ejecuta /audit_network primero." };
-      }
-      const port = pending.port;
-      pending = null;
-      const res = await sh("ufw_block_port.sh", [String(port)]);
-      await bitacora("aprobada", { puerto: port, resultado: res.includes("DENY") ? "aplicada" : "revisar" });
-      return { text: `✅ Aprobado. Regla aplicada para el puerto ${port}:\n\n${res.slice(-1500)}` };
-    },
+    handler: () => aprobar(),
   });
 
   api.registerCommand({
     name: "cancelar",
     description: "Descarta la acción de hardening pendiente",
     requireAuth: true,
-    handler: async () => {
-      const had = !!pending;
-      if (had) await bitacora("cancelada", { puerto: pending.port });
-      pending = null;
-      return { text: had ? "❎ Acción cancelada. No se modificó el firewall." : "No había acciones pendientes." };
-    },
+    handler: () => cancelar(),
   });
 
   api.registerCommand({
