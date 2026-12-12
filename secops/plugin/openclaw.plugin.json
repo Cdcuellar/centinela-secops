@@ -1,0 +1,13 @@
+{
+  "id": "secops",
+  "name": "SecOps Centinela",
+  "description": "Auditoría y hardening de la VM por Telegram (nmap + Ollama + UFW con aprobación)",
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "activation": {
+    "onStartup": true
+  }
+}

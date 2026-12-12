@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "defaults": { "security": "allowlist", "ask": "on-miss", "askFallback": "deny", "autoAllowSkills": false },
+  "agents": {
+    "main": {
+      "security": "allowlist",
+      "ask": "on-miss",
+      "askFallback": "deny",
+      "allowlist": [
+        { "pattern": "/home/cuellar/secops/bin/audit_network.sh" },
+        { "pattern": "/home/cuellar/secops/bin/firewall_status.sh" },
+        { "pattern": "/home/cuellar/secops/bin/auth_log.sh" }
+      ]
+    }
+  }
+}

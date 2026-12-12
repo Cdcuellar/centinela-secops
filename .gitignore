@@ -1,0 +1,7 @@
+# Nunca subir secretos ni estado de OpenClaw
+.env
+*.token
+openclaw.json
+.openclaw/
+acciones.log
+node_modules/

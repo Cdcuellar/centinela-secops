@@ -1,0 +1,2 @@
+# /etc/cron.d/anydesk-watchdog
+* * * * * root /usr/local/bin/anydesk-watchdog.sh

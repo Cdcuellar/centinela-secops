@@ -1,0 +1,7 @@
+{
+  "name": "secops",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Comandos SecOps para OpenClaw: auditoría con nmap + análisis con LLM local y aprobación explícita para hardening con UFW",
+  "openclaw": { "extensions": ["./index.js"] }
+}

@@ -1,0 +1,3 @@
+# /etc/sudoers.d/secops  (validar con: sudo visudo -cf /etc/sudoers.d/secops)
+# Privilegio mínimo: el usuario del bot solo puede ejecutar estos binarios con sudo.
+cuellar ALL=(root) NOPASSWD: /usr/bin/nmap, /usr/sbin/ufw, /usr/sbin/iptables
